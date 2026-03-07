@@ -21,8 +21,11 @@ void TrumaWaterClimate::dump_config() { LOG_CLIMATE(TAG, "Truma Climate", this);
 
 void TrumaWaterClimate::control(const climate::ClimateCall &call) {
   if (call.get_target_temperature().has_value()) {
-    float temp = *call.get_target_temperature();
-    this->parent_->get_heater()->action_heater_water(static_cast<u_int8_t>(temp));
+    float temp = std::round(*call.get_target_temperature());
+    this->target_temperature = temp;
+    this->mode = climate::CLIMATE_MODE_HEAT;
+    this->publish_state();
+    this->parent_->get_heater()->action_heater_water(static_cast<uint8_t>(temp));
   }
 
   if (call.get_mode().has_value()) {
@@ -31,10 +34,16 @@ void TrumaWaterClimate::control(const climate::ClimateCall &call) {
     switch (mode) {
       case climate::CLIMATE_MODE_HEAT:
         if (status_heater->target_temp_water == TargetTemp::TARGET_TEMP_OFF) {
+          this->mode = climate::CLIMATE_MODE_HEAT;
+          this->target_temperature = 40;
+          this->publish_state();
           this->parent_->get_heater()->action_heater_water(40);
         }
         break;
       default:
+        this->mode = climate::CLIMATE_MODE_OFF;
+        this->target_temperature = NAN;
+        this->publish_state();
         this->parent_->get_heater()->action_heater_water(0);
         break;
     }
@@ -44,12 +53,20 @@ void TrumaWaterClimate::control(const climate::ClimateCall &call) {
 climate::ClimateTraits TrumaWaterClimate::traits() {
   // The capabilities of the climate device
   auto traits = climate::ClimateTraits();
-  traits.set_supports_current_temperature(true);
-  traits.set_supported_modes({climate::CLIMATE_MODE_OFF, climate::CLIMATE_MODE_HEAT});
+  // traits.set_supports_current_temperature(true);
+  traits.add_feature_flags(esphome::climate::CLIMATE_SUPPORTS_CURRENT_TEMPERATURE);
+  for (auto mode : this->supported_modes_) {
+    traits.add_supported_mode(mode);
+  }
   traits.set_visual_min_temperature(40);
   traits.set_visual_max_temperature(80);
   traits.set_visual_temperature_step(20);
   return traits;
 }
+
+void TrumaWaterClimate::set_supported_modes(const std::set<climate::ClimateMode> &modes) {
+  this->supported_modes_ = modes;
+}
+
 }  // namespace truma_inetbox
 }  // namespace esphome

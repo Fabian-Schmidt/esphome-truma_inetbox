@@ -15,9 +15,8 @@ CONF_AUTO_DISABLE = "auto_disable"
 TrumaTime = truma_inetbox_ns.class_(
     "TrumaTime", time.RealTimeClock, cg.Component)
 
-CONFIG_SCHEMA = time.TIME_SCHEMA.extend(
+CONFIG_SCHEMA = time.time_schema(TrumaTime).extend(
     {
-        cv.GenerateID(): cv.declare_id(TrumaTime),
         cv.GenerateID(CONF_TRUMA_INETBOX_ID): cv.use_id(TrumaINetBoxApp),
         cv.Optional(CONF_AUTO_DISABLE, default=True): cv.boolean,
     }

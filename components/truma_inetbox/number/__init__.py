@@ -5,6 +5,7 @@ from esphome.const import (
     CONF_ID,
     CONF_TYPE,
     DEVICE_CLASS_TEMPERATURE,
+    DEVICE_CLASS_POWER,
     CONF_UNIT_OF_MEASUREMENT,
     UNIT_CELSIUS,
     CONF_ICON,
@@ -18,7 +19,7 @@ from esphome.const import (
 )
 from .. import truma_inetbox_ns, CONF_TRUMA_INETBOX_ID, TrumaINetBoxApp
 
-DEPENDENCIES = ["truma_inetbox"]
+DEPENDENCIES = ["truma_inetbox", "number"]
 CODEOWNERS = ["@Fabian-Schmidt"]
 
 CONF_CLASS = "class"
@@ -57,7 +58,7 @@ CONF_SUPPORTED_TYPE = {
         CONF_TYPE: TRUMA_NUMBER_TYPE_dummy_ns.ELECTRIC_POWER_LEVEL,
         CONF_UNIT_OF_MEASUREMENT: UNIT_WATT,
         CONF_ICON: ICON_POWER,
-        CONF_DEVICE_CLASS: DEVICE_CLASS_TEMPERATURE,
+        CONF_DEVICE_CLASS: DEVICE_CLASS_POWER,
         CONF_MAX_VALUE: 1800,
         CONF_MIN_VALUE: 0,
         CONF_STEP: 900,
@@ -103,9 +104,8 @@ def set_default_based_on_type():
     return set_defaults_
 
 
-CONFIG_SCHEMA = number.NUMBER_SCHEMA.extend(
+CONFIG_SCHEMA = number.number_schema(TrumaNumber).extend(
     {
-        cv.GenerateID(): cv.declare_id(TrumaNumber),
         cv.GenerateID(CONF_TRUMA_INETBOX_ID): cv.use_id(TrumaINetBoxApp),
         cv.Required(CONF_TYPE): cv.enum(CONF_SUPPORTED_TYPE, upper=True),
         cv.Optional(CONF_MAX_VALUE): cv.float_,
@@ -129,3 +129,4 @@ async def to_code(config):
     await cg.register_parented(var, config[CONF_TRUMA_INETBOX_ID])
 
     cg.add(var.set_type(CONF_SUPPORTED_TYPE[config[CONF_TYPE]][CONF_TYPE]))
+

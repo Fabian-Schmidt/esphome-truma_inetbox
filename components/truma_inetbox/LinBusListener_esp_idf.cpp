@@ -15,13 +15,13 @@ namespace truma_inetbox {
 
 static const char *const TAG = "truma_inetbox.LinBusListener";
 
-#define QUEUE_WAIT_BLOCKING (portTickType) portMAX_DELAY
+#define QUEUE_WAIT_BLOCKING (TickType_t) portMAX_DELAY
 
 void LinBusListener::setup_framework() {
   // uartSetFastReading
   auto uartComp = static_cast<ESPHOME_UART *>(this->parent_);
 
-  auto uart_num = uartComp->get_hw_serial_number();
+  uart_port_t uart_num = static_cast<uart_port_t>(uartComp->get_hw_serial_number());
 
   // Tweak the fifo settings so data is available as soon as the first byte is recieved.
   // If not it will wait either until fifo is filled or a certain time has passed.
@@ -33,7 +33,7 @@ void LinBusListener::setup_framework() {
   uart_intr.rx_timeout_thresh =
       10;  // UART_TOUT_THRESH_DEFAULT,  //10 works well for my short messages I need send/receive
   uart_intr.txfifo_empty_intr_thresh = 10;  // UART_EMPTY_THRESH_DEFAULT
-  uart_intr_config(uart_num, &uart_intr);
+  uart_intr_config((uart_port_t)uart_num, &uart_intr);
 
   // Creating UART event Task
   xTaskCreatePinnedToCore(LinBusListener::uartEventTask_,

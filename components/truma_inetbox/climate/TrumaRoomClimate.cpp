@@ -48,9 +48,14 @@ void TrumaRoomClimate::setup() {
 void TrumaRoomClimate::dump_config() { LOG_CLIMATE(TAG, "Truma Room Climate", this); }
 
 void TrumaRoomClimate::control(const climate::ClimateCall &call) {
-  if (call.get_target_temperature().has_value() && !call.get_fan_mode().has_value()) {
-    float temp = *call.get_target_temperature();
-    this->parent_->get_heater()->action_heater_room(static_cast<u_int8_t>(temp));
+  bool has_explicit_temp = call.get_target_temperature().has_value();
+
+  if (has_explicit_temp && !call.get_fan_mode().has_value()) {
+    float temp = std::round(*call.get_target_temperature());
+    this->target_temperature = temp;
+    this->mode = climate::CLIMATE_MODE_HEAT;
+    this->publish_state();
+    this->parent_->get_heater()->action_heater_room(static_cast<uint8_t>(temp));
   }
 
   if (call.get_mode().has_value()) {
@@ -59,11 +64,18 @@ void TrumaRoomClimate::control(const climate::ClimateCall &call) {
     auto status_heater = this->parent_->get_heater()->get_status();
     switch (mode) {
       case climate::CLIMATE_MODE_HEAT:
-        if (status_heater->target_temp_room == TargetTemp::TARGET_TEMP_OFF) {
-          this->parent_->get_heater()->action_heater_room(5);
+        // Only apply default temp if no explicit target was provided in this call
+        if (!has_explicit_temp && status_heater->target_temp_room == TargetTemp::TARGET_TEMP_OFF) {
+          this->mode = climate::CLIMATE_MODE_HEAT;
+          this->target_temperature = 20;
+          this->publish_state();
+          this->parent_->get_heater()->action_heater_room(20);  // 68°F default
         }
         break;
       default:
+        this->mode = climate::CLIMATE_MODE_OFF;
+        this->target_temperature = NAN;
+        this->publish_state();
         this->parent_->get_heater()->action_heater_room(0);
         break;
     }
@@ -87,15 +99,21 @@ void TrumaRoomClimate::control(const climate::ClimateCall &call) {
       default:
         break;
     }
+    this->fan_mode = fan_mode;
+    if (temp > 0) {
+      this->target_temperature = temp;
+      this->mode = climate::CLIMATE_MODE_HEAT;
+    }
+    this->publish_state();
     switch (fan_mode) {
       case climate::CLIMATE_FAN_LOW:
-        this->parent_->get_heater()->action_heater_room(static_cast<u_int8_t>(temp), HeatingMode::HEATING_MODE_ECO);
+        this->parent_->get_heater()->action_heater_room(static_cast<uint8_t>(temp), HeatingMode::HEATING_MODE_ECO);
         break;
       case climate::CLIMATE_FAN_MEDIUM:
-        this->parent_->get_heater()->action_heater_room(static_cast<u_int8_t>(temp), HeatingMode::HEATING_MODE_HIGH);
+        this->parent_->get_heater()->action_heater_room(static_cast<uint8_t>(temp), HeatingMode::HEATING_MODE_HIGH);
         break;
       case climate::CLIMATE_FAN_HIGH:
-        this->parent_->get_heater()->action_heater_room(static_cast<u_int8_t>(temp), HeatingMode::HEATING_MODE_BOOST);
+        this->parent_->get_heater()->action_heater_room(static_cast<uint8_t>(temp), HeatingMode::HEATING_MODE_BOOST);
         break;
       default:
         this->parent_->get_heater()->action_heater_room(0);
@@ -130,14 +148,19 @@ void TrumaRoomClimate::control(const climate::ClimateCall &call) {
 climate::ClimateTraits TrumaRoomClimate::traits() {
   // The capabilities of the climate device
   auto traits = climate::ClimateTraits();
-  traits.set_supports_current_temperature(true);
-  traits.set_supported_modes({climate::CLIMATE_MODE_OFF, climate::CLIMATE_MODE_HEAT});
+  // traits.set_supports_current_temperature(true);
+  traits.add_feature_flags(esphome::climate::CLIMATE_SUPPORTS_CURRENT_TEMPERATURE);
+  for (auto mode : this->supported_modes_) {
+    traits.add_supported_mode(mode);
+  }
+
   traits.set_supported_fan_modes({{
       climate::CLIMATE_FAN_OFF,
       climate::CLIMATE_FAN_LOW,
       climate::CLIMATE_FAN_MEDIUM,
       climate::CLIMATE_FAN_HIGH,
   }});
+  
   // traits.set_supported_presets({{
   //     climate::CLIMATE_PRESET_NONE,
   //     climate::CLIMATE_PRESET_ECO,
@@ -149,5 +172,10 @@ climate::ClimateTraits TrumaRoomClimate::traits() {
   traits.set_visual_temperature_step(1);
   return traits;
 }
+  
+void TrumaRoomClimate::set_supported_modes(const std::set<climate::ClimateMode> &modes) {
+  this->supported_modes_ = modes;
+}
+
 }  // namespace truma_inetbox
 }  // namespace esphome
