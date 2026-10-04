@@ -1,4 +1,5 @@
 from typing import Optional
+from esphome.const import KEY_CORE, KEY_TARGET_FRAMEWORK
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -29,13 +30,14 @@ from esphome.components.uart import (
 from esphome.core import CORE
 from .entity_helpers import count_id_usage
 
-DEPENDENCIES = ["uart"]
+DEPENDENCIES = ["uart", "number"]
 CODEOWNERS = ["@Fabian-Schmidt"]
 
 CONF_TRUMA_INETBOX_ID = "truma_inetbox_id"
 CONF_LIN_CHECKSUM = "lin_checksum"
 CONF_FAULT_PIN = "fault_pin"
 CONF_OBSERVER_MODE = "observer_mode"
+CONF_DEBUG = "debug"
 CONF_NUMBER_OF_CHILDREN = "number_of_children"
 CONF_ON_HEATER_MESSAGE = "on_heater_message"
 
@@ -142,7 +144,7 @@ def final_validate_device_schema(
 
     def validate_hardware_uart(opt, opt2=None, declaration_config=None):
         def validator(value):
-            if (CORE.is_rp2040):
+            if (CORE.is_rp2):
                 if value[CONF_INVERTED]:
                     raise cv.Invalid(
                         f"Component {name} required Hardware UART. Inverted is not supported by Hardware UART.")
@@ -210,6 +212,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_CS_PIN): pins.gpio_output_pin_schema,
             cv.Optional(CONF_FAULT_PIN): pins.gpio_input_pin_schema,
             cv.Optional(CONF_OBSERVER_MODE): cv.boolean,
+            cv.Optional(CONF_DEBUG, default=False): cv.boolean,
             cv.Optional(CONF_ON_HEATER_MESSAGE): automation.validate_automation(
                 {
                     cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(TrumaiNetBoxAppHeaterMessageTrigger),
@@ -229,7 +232,7 @@ FINAL_VALIDATE_SCHEMA = cv.All(
 )
 
 async def to_code(config):
-    if CORE.using_esp_idf:
+    if CORE.data[KEY_CORE][KEY_TARGET_FRAMEWORK] == "esp-idf":
         # Run interrupt on core 0. ESP Home runs on core 1.
         cg.add_build_flag("-DARDUINO_SERIAL_EVENT_TASK_RUNNING_CORE=0")
         # Default Stack Size is 2048. Not enough for my operation.
@@ -256,6 +259,9 @@ async def to_code(config):
 
     if CONF_OBSERVER_MODE in config:
         cg.add(var.set_observer_mode(config[CONF_OBSERVER_MODE]))
+
+    if CONF_DEBUG in config:
+        cg.add(var.set_debug_mode(config[CONF_DEBUG]))
 
     for conf in config.get(CONF_ON_HEATER_MESSAGE, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
@@ -356,6 +362,7 @@ CONF_SUPPORTED_WATER_TEMPERATURE = {
             cv.Optional(CONF_HEATING_MODE, "OFF"): cv.templatable(cv.enum(CONF_SUPPORTED_HEATING_MODE, upper=True)),
         }
     ),
+    synchronous=False,
 )
 async def truma_inetbox_heater_set_target_room_temperature_to_code(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
@@ -380,6 +387,7 @@ async def truma_inetbox_heater_set_target_room_temperature_to_code(config, actio
             cv.Required(CONF_TEMPERATURE): cv.templatable(cv.int_range(min=0, max=80)),
         }
     ),
+    synchronous=False,
 )
 async def truma_inetbox_heater_set_target_water_temperature_to_code(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
@@ -401,6 +409,7 @@ async def truma_inetbox_heater_set_target_water_temperature_to_code(config, acti
             cv.Required(CONF_TEMPERATURE): cv.templatable(cv.enum(CONF_SUPPORTED_WATER_TEMPERATURE, upper=True))
         }
     ),
+    synchronous=False,
 )
 async def truma_inetbox_heater_set_target_water_temperature_enum_to_code(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
@@ -422,6 +431,7 @@ async def truma_inetbox_heater_set_target_water_temperature_enum_to_code(config,
             cv.Required(CONF_WATT): cv.templatable(cv.int_range(min=0, max=1800))
         }
     ),
+    synchronous=False,
 )
 async def truma_inetbox_heater_set_electric_power_level_to_code(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
@@ -443,6 +453,7 @@ async def truma_inetbox_heater_set_electric_power_level_to_code(config, action_i
             cv.Optional(CONF_WATT, 0): cv.templatable(cv.enum(CONF_SUPPORTED_ELECTRIC_POWER_LEVEL, upper=True)),
         }
     ),
+    synchronous=False,
 )
 async def truma_inetbox_heater_set_energy_mix_level_to_code(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
@@ -467,6 +478,7 @@ async def truma_inetbox_heater_set_energy_mix_level_to_code(config, action_id, t
             cv.Required(CONF_TEMPERATURE): cv.templatable(cv.int_range(min=0, max=31)),
         }
     ),
+    synchronous=False,
 )
 async def truma_inetbox_aircon_manual_set_target_temperature_to_code(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
@@ -486,6 +498,7 @@ async def truma_inetbox_aircon_manual_set_target_temperature_to_code(config, act
             cv.GenerateID(): cv.use_id(TrumaINetBoxApp),
         }
     ),
+    synchronous=False,
 )
 async def truma_inetbox_timer_disable_to_code(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
@@ -509,6 +522,7 @@ async def truma_inetbox_timer_disable_to_code(config, action_id, template_arg, a
 
         }
     ),
+    synchronous=False,
 )
 async def truma_inetbox_timer_activate_to_code(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
@@ -546,6 +560,7 @@ async def truma_inetbox_timer_activate_to_code(config, action_id, template_arg, 
         },
         cv.requires_component(CONF_TIME),
     ),
+    synchronous=False,
 )
 async def truma_inetbox_clock_set_to_code(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
